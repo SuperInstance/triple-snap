@@ -62,7 +62,7 @@ fn normalize(input: &[f64; 2]) -> Option<[f64; 2]> {
     let scale = if largest > 1.0 { largest } else { 1.0 };
     let (x, y) = (input[0] / scale, input[1] / scale);
     let norm = (x * x + y * y).sqrt();
-    (norm >= 1e-15).then(|| [x / norm, y / norm])
+    (norm >= 1e-15).then_some([x / norm, y / norm])
 }
 
 /// A pre-computed manifold of Pythagorean direction vectors.
