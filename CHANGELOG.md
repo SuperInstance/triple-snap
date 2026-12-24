@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1] - unreleased
+
+### Fixed
+
+- `max_angular_error` returned π/N, which is not a bound (0.69° claimed at
+  `max_c = 200`; the worst case is 3.01°). It now returns half the widest gap.
+- `snap` returned an arbitrary direction for components around 1e154 and
+  above (the length overflowed).
+- `from_triples` accepted (0, 0, 0) and stored NaN vectors.
+- README: accuracy table, surveying claim, error variants, `no_std` claim.
+- Clippy on the 1.75 toolchain (CI was red).
+
 ## [0.1.0] - 2026-12-24
 
 ### Added

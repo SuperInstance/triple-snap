@@ -55,6 +55,16 @@ impl SnapOutput {
     }
 }
 
+/// Unit vector along `input`, or `None` if it is shorter than 1e-15.
+fn normalize(input: &[f64; 2]) -> Option<[f64; 2]> {
+    // Divide by the larger component first so that the length cannot overflow.
+    let largest = input[0].abs().max(input[1].abs());
+    let scale = if largest > 1.0 { largest } else { 1.0 };
+    let (x, y) = (input[0] / scale, input[1] / scale);
+    let norm = (x * x + y * y).sqrt();
+    (norm >= 1e-15).then(|| [x / norm, y / norm])
+}
+
 /// A pre-computed manifold of Pythagorean direction vectors.
 ///
 /// See the [module-level documentation](self) for an overview.
@@ -67,6 +77,8 @@ pub struct Manifold {
     tree: KdTree,
     /// Maximum `c` value among stored triples (i.e. the density bound).
     max_c: u64,
+    /// Half the widest angular gap between neighbouring states, in radians.
+    max_angular_error: f64,
 }
 
 impl core::fmt::Debug for Manifold {
@@ -112,7 +124,8 @@ impl Manifold {
         let mut valid_triples = Vec::with_capacity(triples.len() * 4);
 
         for t in triples {
-            if !t.is_valid() {
+            // (0, 0, 0) satisfies a² + b² = c² but has no direction.
+            if !t.is_valid() || t.c() == 0 {
                 continue;
             }
             let (a, b, c) = (t.a(), t.b(), t.c());
@@ -163,11 +176,17 @@ impl Manifold {
 
         let tree = KdTree::build(&vectors).expect("non-empty vectors");
 
+        let mut angles: Vec<f64> = vectors.iter().map(|v| v[1].atan2(v[0])).collect();
+        angles.sort_by(f64::total_cmp);
+        let wrap = std::f64::consts::TAU + angles[0] - angles[angles.len() - 1];
+        let max_gap = angles.windows(2).map(|w| w[1] - w[0]).fold(wrap, f64::max);
+
         Self {
             vectors,
             triples: valid_triples,
             tree,
             max_c,
+            max_angular_error: max_gap / 2.0,
         }
     }
 
@@ -183,18 +202,14 @@ impl Manifold {
         self.max_c
     }
 
-    /// The worst-case angular error (radians) for this manifold density.
+    /// The worst-case angular error (radians) over all input directions:
+    /// half the widest gap between neighbouring states.
     ///
-    /// Estimated as `π / state_count`, which is a conservative upper bound
-    /// for uniformly distributed directions on the unit circle.
-    ///
-    /// This is a statistical estimate, not a hard guarantee: the actual
-    /// worst-case error depends on the largest gap between adjacent
-    /// directions, which varies with the specific triples present.
-    #[allow(clippy::cast_precision_loss)] // state_count is far below 2⁵²
+    /// The widest gaps sit next to the axes, so this is several times the
+    /// typical error.
     #[must_use]
     pub fn max_angular_error(&self) -> f64 {
-        std::f64::consts::PI / self.state_count() as f64
+        self.max_angular_error
     }
 
     /// Snap a 2-D vector to the nearest Pythagorean direction.
@@ -217,12 +232,9 @@ impl Manifold {
             return Err(SnapError::InfinityInput);
         }
 
-        let norm = (input[0] * input[0] + input[1] * input[1]).sqrt();
-        if norm < 1e-15 {
+        let Some(v) = normalize(input) else {
             return Err(SnapError::ZeroVector);
-        }
-
-        let v = [input[0] / norm, input[1] / norm];
+        };
 
         let candidates = self.tree.nearest_k(&v, 8);
         let mut best: Option<(usize, f64)> = None;
@@ -257,11 +269,9 @@ impl Manifold {
     #[allow(clippy::float_cmp)] // exact f64 equality is intentional for deterministic tie-break
     #[must_use]
     pub fn snap_unchecked(&self, input: &[f64; 2]) -> ([f64; 2], f64) {
-        let norm = (input[0] * input[0] + input[1] * input[1]).sqrt();
-        if norm < 1e-15 {
+        let Some(v) = normalize(input) else {
             return ([1.0, 0.0], 0.0);
-        }
-        let v = [input[0] / norm, input[1] / norm];
+        };
         let candidates = self.tree.nearest_k(&v, 8);
         let mut best_idx = 0usize;
         let mut best_dot = f64::NEG_INFINITY;
@@ -322,14 +332,20 @@ impl Manifold {
 
     /// Recommended maximum noise threshold for a given use case.
     ///
-    /// | Use case    | Threshold | Rationale                        |
-    /// |-------------|-----------|----------------------------------|
-    /// | animation   | 0.02      | Visible snapping above this      |
-    /// | game        | 0.05      | Players may notice above this    |
-    /// | robotics    | 0.01      | Precision tasks need tight bound |
-    /// | ml          | 0.03      | Balance precision & coverage     |
-    /// | consensus   | 0.10      | Accept any valid snap            |
-    /// | surveying   | 0.005     | Legal survey accuracy            |
+    /// The threshold is compared with [`SnapOutput::noise`], which is
+    /// `1 − cos θ`, not an angle:
+    ///
+    /// | Use case    | Threshold | θ at the threshold |
+    /// |-------------|-----------|--------------------|
+    /// | surveying   | 0.005     | 5.7°               |
+    /// | robotics    | 0.01      | 8.1°               |
+    /// | animation   | 0.02      | 11.5°              |
+    /// | ml          | 0.03      | 14.1°              |
+    /// | game        | 0.05      | 18.2°              |
+    /// | consensus   | 0.10      | 25.8°              |
+    ///
+    /// These are coarse sanity filters. None of them certifies a survey;
+    /// compare [`SnapOutput::angular_error`] with your own tolerance.
     ///
     /// Unknown use cases fall back to the `"game"` threshold (0.05).
     #[must_use]

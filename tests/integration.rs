@@ -409,3 +409,39 @@ fn test_manifold_is_send_and_sync() {
     assert_send_sync::<SnapError>();
     assert_send_sync::<Triple>();
 }
+
+#[test]
+fn test_max_angular_error_is_a_real_bound() {
+    for max_c in [5, 50, 200, 500] {
+        let m = Manifold::new(max_c);
+        let worst = (0..200_000)
+            .map(|i| {
+                let t = f64::from(i) / 200_000.0 * std::f64::consts::TAU;
+                m.snap(&[t.cos(), t.sin()]).unwrap().angular_error
+            })
+            .fold(0.0, f64::max);
+        let bound = m.max_angular_error();
+        assert!(worst <= bound + 1e-7, "c={max_c}: {worst} > {bound}");
+        assert!(worst > bound * 0.999, "c={max_c}: bound {bound} is loose");
+    }
+}
+
+#[test]
+fn test_huge_components_snap_like_small_ones() {
+    let m = Manifold::new(200);
+    for scale in [1e200, f64::MAX] {
+        let v = [0.6 * scale, 0.8 * scale];
+        assert_eq!(m.snap(&v).unwrap().triple, Triple::new(3, 4, 5));
+        let (vector, noise) = m.snap_unchecked(&v);
+        assert!((vector[0] - 0.6).abs() < 1e-15 && noise < 1e-12);
+    }
+}
+
+#[test]
+fn test_from_triples_drops_the_zero_triple() {
+    let zero = Triple { a: 0, b: 0, c: 0 };
+    let m = Manifold::from_triples(&[zero, Triple::new(3, 4, 5)]);
+    assert!(m
+        .iter_vectors()
+        .all(|v| v[0].is_finite() && v[1].is_finite()));
+}

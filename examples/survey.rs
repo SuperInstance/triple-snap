@@ -87,9 +87,9 @@ fn main() {
 
     println!("\n--- Legal Survey Check ---");
     println!(
-        "Maximum angular error for density 200: {:.4}°",
+        "Worst-case angular error for density 200: {:.4}°",
         manifold.max_angular_error().to_degrees()
     );
-    println!("This is well within the 0.5 arc-minute (0.0083°) tolerance required for");
-    println!("most legal boundary surveys in the United States.");
+    println!("That is far coarser than the 0.5 arc-minute (0.0083°) of precision work:");
+    println!("use the snap to name a layout direction, not to replace the measurement.");
 }

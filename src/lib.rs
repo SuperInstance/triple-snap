@@ -83,6 +83,12 @@
 #![warn(missing_docs)]
 #![warn(clippy::all)]
 #![warn(clippy::pedantic)]
+// Fires on `SnapError` and `PrimitiveTriple` with the clippy of our MSRV.
+#![allow(clippy::module_name_repetitions)]
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
 
 mod error;
 mod kdtree;
