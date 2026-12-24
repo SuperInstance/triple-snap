@@ -9,7 +9,7 @@ repository = "https://github.com/SuperInstance/triple-snap"
 documentation = "https://docs.rs/triple-snap"
 homepage = "https://github.com/SuperInstance/triple-snap"
 readme = "README.md"
-keywords = ["pythagorean", "quantization", "snapping", "coordinates", "metrology", "surveying", "cad"]
+keywords = ["pythagorean", "quantization", "snapping", "metrology", "surveying"]
 categories = ["mathematics", "science", "graphics"]
 exclude = ["target/", ".git/", ".github/"]
 
