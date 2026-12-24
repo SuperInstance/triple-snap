@@ -1,0 +1,24 @@
+[package]
+name = "triple-snap"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Snap noisy continuous measurements to exact Pythagorean coordinates for surveying, CAD, metrology, and robotics"
+license = "MIT"
+repository = "https://github.com/SuperInstance/triple-snap"
+documentation = "https://docs.rs/triple-snap"
+homepage = "https://github.com/SuperInstance/triple-snap"
+readme = "README.md"
+keywords = ["pythagorean", "quantization", "snapping", "coordinates", "metrology", "surveying", "cad"]
+categories = ["mathematics", "science", "graphics"]
+exclude = ["target/", ".git/", ".github/"]
+
+[dependencies]
+# Zero dependencies — pure Rust, no unsafe code.
+
+[dev-dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
