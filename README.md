@@ -70,18 +70,18 @@ use triple_snap::Manifold;
 let m = Manifold::new(200);
 
 // Single snap — validates input
-let r = m.snap(&[0.6, 0.8])?;
+let r = m.snap(&[0.6, 0.8]).unwrap();
 
 // Batch snap — all-or-nothing (fails on any invalid input)
-let results = m.snap_batch(&[[0.6, 0.8], [1.0, 0.0]])?;
+let results = m.snap_batch(&[[0.6, 0.8], [1.0, 0.0]]).unwrap();
 
 // Batch snap — partial success (per-item Result)
 let results = m.snap_batch_partial(&[[0.6, 0.8], [f64::NAN, 0.5]]);
 
 // Validation only — no output needed
-m.validate(&[0.6, 0.8])?;
+m.validate(&[0.6, 0.8]).unwrap();
 
-// Unchecked snap — skips NaN/inf/zero validation (faster, unsafe input)
+// Unchecked snap — skips NaN/inf validation (for inputs you already checked)
 let (vector, noise) = m.snap_unchecked(&[0.6, 0.8]);
 ```
 
@@ -90,12 +90,12 @@ let (vector, noise) = m.snap_unchecked(&[0.6, 0.8]);
 ```rust
 use triple_snap::Manifold;
 
-// Domain-specific noise thresholds
+// Coarse noise filters, in units of 1 − cos θ (0.005 is already 5.7°)
 let survey_tol = Manifold::recommended_noise_threshold("surveying");  // 0.005
 let cad_tol = Manifold::recommended_noise_threshold("cad");           // 0.01
 let game_tol = Manifold::recommended_noise_threshold("game");         // 0.05
 
-// Statistical bound on angular error (π/N for N-point manifold)
+// Worst case over all directions: half the widest gap between states
 let m = Manifold::new(200);
 let max_err = m.max_angular_error(); // radians
 ```
@@ -104,29 +104,38 @@ let max_err = m.max_angular_error(); // radians
 
 | Error | Cause |
 |-------|-------|
-| `SnapError::NanInput` | Input contains NaN |
+| `SnapError::NaNInput` | Input contains NaN |
 | `SnapError::InfinityInput` | Input contains ±∞ |
-| `SnapError::ZeroVector` | Input is [0, 0] — no direction |
-| `SnapError::EmptyBatch` | `snap_batch` called with empty slice |
+| `SnapError::ZeroVector` | Input is shorter than 1e-15 — no direction |
+
+An empty batch is not an error: it returns an empty result.
+
+The triple and its ratios are magnitudes. The quadrant is in `vector`.
 
 ## Manifold density and accuracy
 
-The manifold density controls both coverage and speed:
+The manifold density controls both coverage and memory:
 
-| `max_c` | Triples | States (×8 variants) | Max angular error |
-|---------|---------|---------------------|-------------------|
-| 50      | 7       | 60                  | 2.51° |
-| 100     | 16      | 132                 | 1.36° |
-| 200     | 36      | 296                 | 0.69° |
-| 500     | 84      | 680                 | 0.31° |
-| 1000    | 158     | 1272                | 0.16° |
+| `max_c` | Primitive triples | States | Worst error | Mean error |
+|---------|-------------------|--------|-------------|------------|
+| 50      | 7       | 60     | 6.34° | 1.95° |
+| 100     | 16      | 132    | 4.40° | 1.01° |
+| 200     | 32      | 260    | 3.01° | 0.54° |
+| 500     | 80      | 644    | 1.85° | 0.23° |
+| 1000    | 158     | 1268   | 1.33° | 0.13° |
+| 10000   | 1593    | 12748  | 0.41° | 0.015° |
+| 100000  | 15919   | 127356 | 0.13° | 0.0018° |
 
-The angular error bound is π/N where N is the number of states — a
-statistical guarantee that a uniformly random direction is within that arc
-of some Pythagorean direction.
+Errors are measured over evenly spaced input directions. The worst case sits
+next to the axes, where Pythagorean directions are sparsest, and shrinks only
+about as fast as 1/√`max_c`. `Manifold::max_angular_error` returns it exactly.
 
-For context, legal boundary surveys in the US require 0.5 arc-minute
-(0.0083°) accuracy. A density-200 manifold covers this comfortably.
+This matters for precision work: a 0.5 arc-minute (0.0083°) tolerance is
+**not** met in the worst case by any density in this table.
+
+A denser manifold also forgives less noise, because a nearer, larger triple is
+available: in `examples/validate.rs` (`max_c = 500`), 30 of 40 noisy
+measurements recover the triple they came from.
 
 ## Examples
 
@@ -144,8 +153,7 @@ cargo run --example survey
 - **Exact arithmetic:** Triples use u64 legs; ratios are exact rationals.
   Floating-point appears only at the query interface.
 - **O(log n) lookup:** KD-tree nearest-neighbour on the unit circle.
-- **`no_std`-ready:** The core has no external dependencies. `std` is used
-  only for error formatting.
+- **No dependencies:** pure safe Rust on `std`.
 - **Thread-safe:** All types are `Send + Sync`.
 
 ## License
