@@ -2,6 +2,30 @@
 
 **Snap noisy continuous measurements to exact Pythagorean coordinates.**
 
+## Install
+
+```sh
+cargo add triple-snap
+```
+
+or in Cargo.toml:
+
+```toml
+[dependencies]
+triple-snap = "0.1.2"
+```
+
+Latest release: **0.1.2** — [docs.rs](https://docs.rs/triple-snap) · [source](https://github.com/SuperInstance/triple-snap) · [CHANGELOG](CHANGELOG.md)
+
+## Version history
+
+| Version | Released | What changed |
+|---|---|---|
+| 0.1.2 | 2026-12-25 | Released 2026-12-25. |
+| 0.1.1 | 2026-12-25 | `max_angular_error` returned π/N, which is not a bound (0.69° claimed at `max_c = 200`; the worst case is 3.01°). It now returns half the wi |
+| 0.1.0 | 2026-12-24 | `Manifold::new(max_c)` — build snap space from all primitive triples with c ≤ max_c `Manifold::from_triples(&[Triple])` — build from explici |
+
+
 Maps a 2-D direction vector to the nearest primitive Pythagorean triple via
 O(log n) KD-tree lookup on a precomputed manifold. Designed for surveying,
 CAD, metrology, robotics, and any domain where measured bearings should
